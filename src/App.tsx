@@ -100,6 +100,7 @@ function App() {
   const numericFoirOverride = foirOverride === '' ? 0 : foirOverride
 
   const cibilAdjustment = useMemo(() => {
+    if (numericCibil === 0) return 0
     if (numericCibil >= 800) return -0.25
     if (numericCibil >= 750) return 0
     if (numericCibil >= 700) return 0.25
