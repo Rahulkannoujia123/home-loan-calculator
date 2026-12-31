@@ -307,11 +307,7 @@ function App() {
     window.setTimeout(() => setCopyLabel('Copy Summary'), 1600)
   }
 
-  const shareOnWhatsApp = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(buildSummary())}`, '_blank', 'noopener,noreferrer')
-  }
-
-  const downloadPdf = () => {
+  const createPdfDoc = () => {
     const doc = new jsPDF()
     doc.setProperties({
       title: `Home Loan Quotation - ${customerName || 'Customer'}`,
@@ -390,7 +386,39 @@ function App() {
       doc.text('Indicative rates and eligibility are subject to bank policy, credit assessment and document verification.', 14, 291)
       doc.text(`Page ${page} of ${pageCount}`, 196, 291, { align: 'right' })
     }
-    doc.save(`Home-Loan-Quotation-${customerName || 'Customer'}.pdf`)
+    const filename = `Home-Loan-Quotation-${customerName || 'Customer'}.pdf`
+    return { doc, filename }
+  }
+
+  const downloadPdf = () => {
+    const { doc, filename } = createPdfDoc()
+    doc.save(filename)
+  }
+
+  const shareOnWhatsApp = async () => {
+    const { doc, filename } = createPdfDoc()
+    const pdfBlob = doc.output('blob')
+    const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' })
+    const shareNavigator = navigator as Navigator & {
+      canShare?: (data: ShareData) => boolean
+      share?: (data: ShareData) => Promise<void>
+    }
+
+    if (shareNavigator.share && (!shareNavigator.canShare || shareNavigator.canShare({ files: [pdfFile] }))) {
+      try {
+        await shareNavigator.share({
+          title: `Home Loan Quotation${customerName ? ` - ${customerName}` : ''}`,
+          text: 'Please find my indicative home loan quotation.',
+          files: [pdfFile],
+        })
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+      }
+    }
+
+    doc.save(filename)
+    window.open(`https://wa.me/?text=${encodeURIComponent(buildSummary())}`, '_blank', 'noopener,noreferrer')
   }
 
   const lowestEmi = [...bankResults].sort((a, b) => a.monthlyEmi - b.monthlyEmi)[0]
@@ -509,7 +537,7 @@ function App() {
         <button className="primary-button" onClick={downloadPdf}><Download size={17} /> Download PDF Quotation</button>
         <button className="secondary-button" onClick={() => window.print()}><Printer size={17} /> Print Quotation</button>
         <button className="secondary-button" onClick={copySummary}><Copy size={17} /> {copyLabel}</button>
-        <button className="whatsapp-button" onClick={shareOnWhatsApp}><MessageCircle size={17} /> Share on WhatsApp</button>
+        <button className="whatsapp-button" onClick={shareOnWhatsApp}><MessageCircle size={17} /> Share PDF on WhatsApp</button>
       </section>
 
       <section className="comparison-section card">
