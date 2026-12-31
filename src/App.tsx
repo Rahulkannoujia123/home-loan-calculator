@@ -312,7 +312,7 @@ function App() {
     doc.setProperties({
       title: `Home Loan Quotation - ${customerName || 'Customer'}`,
       subject: 'Indicative home loan calculation',
-      author: 'HomeLoan Pro',
+      author: 'Loan Calculator',
     })
     doc.setFillColor(11, 31, 58)
     doc.rect(0, 0, 210, 38, 'F')
@@ -431,7 +431,7 @@ function App() {
         <div className="brand">
           <div className="brand-mark"><Landmark size={22} /></div>
           <div>
-            <strong>HomeLoan <span>Pro</span></strong>
+            <strong><span>Loan</span> Calculator</strong>
             <small>Live Calculator & Bank Comparison</small>
           </div>
         </div>
