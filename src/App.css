@@ -58,6 +58,7 @@
 .action-row { max-width:1440px;margin:16px auto 0;padding:0 42px;display:flex;gap:8px;justify-content:flex-end; }
 .primary-button,.secondary-button { height:40px;border-radius:8px;padding:0 13px;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800; }
 .primary-button { border:1px solid #16817a;background:#16817a;color:#fff; } .secondary-button { border:1px solid #dfe7ef;background:#fff;color:#53687f; }
+.whatsapp-button { height:40px;border-radius:8px;padding:0 13px;display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;border:1px solid #25a86b;background:#25a86b;color:#fff; }
 .comparison-section,.tenure-section,.amortization-section { max-width:1440px;margin:20px auto 0; }
 .comparison-section { margin-left:42px;margin-right:42px;padding:18px 20px 20px; }
 .disclaimer { color:#16817a;background:#edf8f6;border-radius:20px;padding:6px 9px;font-size:9px;font-weight:700; }
@@ -86,8 +87,18 @@ td { color:#53677e;font-size:10px;padding:10px 8px;border-bottom:1px solid #edf1
 .bank-setting input { width:100%;height:32px;border:1px solid #dfe7ef;border-radius:6px;padding:0 7px;margin-top:4px; }
 .cibil-config { display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;color:#75859a;font-size:9px; } .cibil-config strong { color:#173450;width:100%; }
 .text-button { height:30px;padding:0 9px;font-size:10px; }
+.validation-panel { margin-bottom:12px;border:1px solid #f1d7a7;background:#fffaf1;color:#805c20;border-radius:8px;padding:9px 10px;font-size:10px; }
+.validation-panel strong { display:block;margin-bottom:4px; }
+.validation-panel ul { margin:0;padding-left:16px; }
+.validation-panel li { margin:2px 0; }
+.schedule-pagination { display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;color:#7d8da1;font-size:9px; }
+.schedule-pagination button { height:30px;border:1px solid #dde5ef;background:#fff;color:#53687f;border-radius:6px;padding:0 9px;font-size:9px;font-weight:800; }
+.schedule-pagination button:disabled { opacity:.45;cursor:not-allowed; }
 @media (max-width:1100px) {
   .main-grid { grid-template-columns:350px minmax(0,1fr);padding:0 24px; } .action-row { padding:0 24px; } .comparison-section { margin-left:24px;margin-right:24px; } .lower-grid { padding:0 24px;grid-template-columns:1fr; }
+}
+@media (min-width:761px) {
+  .call-panel { position:sticky; top:90px; z-index:12; box-shadow:0 12px 28px rgba(11,31,58,.16); }
 }
 @media (max-width:760px) {
   .topbar { height:64px;padding:0 14px; } .brand small { display:none; } .settings-button { width:38px;padding:0;justify-content:center;font-size:0; }

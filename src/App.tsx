@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3,
   Building2,
   Copy,
   Download,
   Landmark,
+  MessageCircle,
   Percent,
   Printer,
   RefreshCcw,
@@ -88,6 +89,8 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [scheduleView, setScheduleView] = useState<'monthly' | 'yearly'>('monthly')
   const [copyLabel, setCopyLabel] = useState('Copy Summary')
+  const [schedulePage, setSchedulePage] = useState(0)
+  const [hasLoadedSavedData, setHasLoadedSavedData] = useState(false)
 
   const numericCibil = cibil === '' ? 0 : cibil
   const numericIncome = income === '' ? 0 : income
@@ -98,6 +101,48 @@ function App() {
   const numericTenure = tenure === '' ? 0 : tenure
   const numericLtvOverride = ltvOverride === '' ? 0 : ltvOverride
   const numericFoirOverride = foirOverride === '' ? 0 : foirOverride
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('homeloan-pro-draft')
+      if (saved) {
+        const draft = JSON.parse(saved) as Record<string, unknown>
+        if ('customerName' in draft) setCustomerName(String(draft.customerName ?? ''))
+        if ('cibil' in draft) setCibil(draft.cibil === '' || draft.cibil === null ? '' : Number(draft.cibil))
+        if ('income' in draft) setIncome(draft.income === '' || draft.income === null ? '' : Number(draft.income))
+        if ('employment' in draft) setEmployment(draft.employment === 'Salaried' || draft.employment === 'Self Employed' ? draft.employment : '')
+        if ('existingEmi' in draft) setExistingEmi(draft.existingEmi === '' || draft.existingEmi === null ? '' : Number(draft.existingEmi))
+        if ('age' in draft) setAge(draft.age === '' || draft.age === null ? '' : Number(draft.age))
+        if ('loanAmount' in draft) setLoanAmount(draft.loanAmount === '' || draft.loanAmount === null ? '' : Number(draft.loanAmount))
+        if ('propertyValue' in draft) setPropertyValue(draft.propertyValue === '' || draft.propertyValue === null ? '' : Number(draft.propertyValue))
+        if ('downPayment' in draft) setDownPayment(draft.downPayment === '' || draft.downPayment === null ? '' : Number(draft.downPayment))
+        if ('tenure' in draft) setTenure(draft.tenure === '' || draft.tenure === null ? '' : Number(draft.tenure))
+        if ('roiOverride' in draft) setRoiOverride(draft.roiOverride === '' || draft.roiOverride === null ? '' : Number(draft.roiOverride))
+        if ('ltvOverride' in draft) setLtvOverride(draft.ltvOverride === '' || draft.ltvOverride === null ? '' : Number(draft.ltvOverride))
+        if ('foirOverride' in draft) setFoirOverride(draft.foirOverride === '' || draft.foirOverride === null ? '' : Number(draft.foirOverride))
+        if ('propertyLocation' in draft) setPropertyLocation(String(draft.propertyLocation ?? ''))
+        if ('loanType' in draft) setLoanType(String(draft.loanType ?? ''))
+        if (Array.isArray(draft.banks)) setBanks(draft.banks as Bank[])
+      }
+    } finally {
+      setHasLoadedSavedData(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hasLoadedSavedData) return
+    localStorage.setItem('homeloan-pro-draft', JSON.stringify({
+      customerName, cibil, income, employment, existingEmi, age, loanAmount,
+      propertyValue, downPayment, tenure, roiOverride, ltvOverride, foirOverride,
+      propertyLocation, loanType, banks,
+    }))
+  }, [customerName, cibil, income, employment, existingEmi, age, loanAmount, propertyValue,
+    downPayment, tenure, roiOverride, ltvOverride, foirOverride, propertyLocation, loanType,
+    banks, hasLoadedSavedData])
+
+  useEffect(() => {
+    setSchedulePage(0)
+  }, [numericTenure, numericLoanAmount])
 
   const cibilAdjustment = useMemo(() => {
     if (numericCibil === 0) return 0
@@ -114,8 +159,11 @@ function App() {
     const roi = roiOverride !== '' && roiOverride > 0
       ? roiOverride
       : bank.baseRate + cibilAdjustment + employmentAdjustment + ageAdjustment
-    const monthlyEmi = emi(numericLoanAmount, roi, Math.min(numericTenure, bank.maxTenure))
-    const months = Math.min(numericTenure, bank.maxTenure) * 12
+    const ageLimitedTenure = numericAge > 0 ? Math.max(0, 75 - numericAge) : bank.maxTenure
+    const effectiveMaxTenure = Math.min(bank.maxTenure, ageLimitedTenure)
+    const effectiveTenure = Math.min(numericTenure, effectiveMaxTenure)
+    const monthlyEmi = emi(numericLoanAmount, roi, effectiveTenure)
+    const months = effectiveTenure * 12
     const totalRepayment = monthlyEmi * months
     const totalInterest = Math.max(0, totalRepayment - numericLoanAmount)
     const processingFeeAmount = numericLoanAmount * bank.processingFee / 100
@@ -130,7 +178,7 @@ function App() {
         : (availableEmi * (Math.pow(1 + roi / 1200, months) - 1)) / ((roi / 1200) * Math.pow(1 + roi / 1200, months))
       : 0
     const eligible = Math.max(0, Math.min(ltvAmount, affordabilityLoan, numericLoanAmount))
-    return { ...bank, roi, effectiveLtv, effectiveFoir, monthlyEmi, totalInterest, totalRepayment, processingFeeAmount, eligible }
+    return { ...bank, roi, effectiveLtv, effectiveFoir, effectiveMaxTenure, monthlyEmi, totalInterest, totalRepayment, processingFeeAmount, eligible }
   }), [banks, cibilAdjustment, employment, numericAge, numericLoanAmount, numericTenure, numericPropertyValue, numericIncome, numericExistingEmi, roiOverride, numericLtvOverride, numericFoirOverride])
 
   const bestBank = useMemo(() => [...bankResults].sort((a, b) => {
@@ -156,6 +204,21 @@ function App() {
   const foirHeadroom = Math.max(0, bankFoirLimitAmount - numericExistingEmi - currentEmi)
   const downPaymentPercent = numericPropertyValue > 0 ? (downPayment === '' ? 0 : downPayment) / numericPropertyValue * 100 : 0
   const totalLoanCost = numericLoanAmount + totalInterest + processingFee
+
+  const validationWarnings = useMemo(() => {
+    const warnings: string[] = []
+    if (numericCibil > 0 && (numericCibil < 300 || numericCibil > 900)) warnings.push('CIBIL score should be between 300 and 900.')
+    if (numericAge > 0 && (numericAge < 18 || numericAge > 75)) warnings.push('Customer age should be between 18 and 75.')
+    if (numericTenure > 0 && numericAge > 0 && numericAge + numericTenure > 75) warnings.push('Age plus tenure exceeds 75; eligible tenure may be reduced.')
+    if (numericPropertyValue > 0 && numericLoanAmount > numericPropertyValue) warnings.push('Loan amount cannot exceed property value.')
+    if (numericPropertyValue > 0 && downPayment !== '' && downPayment > numericPropertyValue) warnings.push('Down payment cannot exceed property value.')
+    if (numericLoanAmount === 0) warnings.push('Enter the required loan amount.')
+    if (numericPropertyValue === 0) warnings.push('Enter the property value.')
+    if (numericIncome === 0) warnings.push('Enter the monthly net income.')
+    if (numericTenure === 0) warnings.push('Enter a loan tenure.')
+    if (numericCibil === 0) warnings.push('Enter CIBIL score for a CIBIL-adjusted ROI.')
+    return warnings
+  }, [numericCibil, numericAge, numericTenure, numericLoanAmount, numericPropertyValue, numericIncome, downPayment])
 
   const tenureRows = useMemo(() => [5, 10, 15, 20, 25, 30].map((years) => {
     const rowEmi = emi(numericLoanAmount, mainRoi, years)
@@ -215,41 +278,76 @@ function App() {
     setFoirOverride('')
     setPropertyLocation('')
     setLoanType('')
+    setSchedulePage(0)
+    localStorage.removeItem('homeloan-pro-draft')
   }
 
+  const buildSummary = () => `*Home Loan Summary${customerName ? ` — ${customerName}` : ''}*
+
+*CIBIL:* ${cibil || 'Not provided'}
+*Loan Amount:* ${money(numericLoanAmount)}
+*Property Value:* ${money(numericPropertyValue)}
+*Tenure:* ${numericTenure || 'Not provided'} years
+*Indicative ROI:* ${mainRoi.toFixed(2)}%
+*Monthly EMI:* ${money(currentEmi)}
+*Loan Eligibility:* ${money(bestBank?.eligible || 0)}
+*Customer LTV:* ${customerLtv.toFixed(1)}%
+*FOIR:* ${foir.toFixed(1)}%
+*Total Interest:* ${money(totalInterest)}
+*Total Repayment:* ${money(totalRepayment)}
+*Processing Fee:* ${money(processingFee)}
+*Best Suitable Bank:* ${bestBank?.name || 'N/A'}
+
+*Indicative quotation — subject to bank verification.*`
+
   const copySummary = async () => {
-    const summary = `Home Loan Summary${customerName ? ` for ${customerName}` : ''}
-CIBIL: ${cibil}
-Loan Amount: ${money(numericLoanAmount)}
-Tenure: ${numericTenure} years
-Indicative ROI: ${mainRoi.toFixed(2)}%
-Monthly EMI: ${money(currentEmi)}
-Loan Eligibility: ${money(bestBank?.eligible || 0)}
-Total Interest: ${money(totalInterest)}
-Total Repayment: ${money(totalRepayment)}
-Best Suitable Bank: ${bestBank?.name || 'N/A'}`
+    const summary = buildSummary()
     await navigator.clipboard.writeText(summary)
     setCopyLabel('Copied!')
     window.setTimeout(() => setCopyLabel('Copy Summary'), 1600)
   }
 
+  const shareOnWhatsApp = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(buildSummary())}`, '_blank', 'noopener,noreferrer')
+  }
+
   const downloadPdf = () => {
     const doc = new jsPDF()
+    doc.setProperties({
+      title: `Home Loan Quotation - ${customerName || 'Customer'}`,
+      subject: 'Indicative home loan calculation',
+      author: 'HomeLoan Pro',
+    })
     doc.setFillColor(11, 31, 58)
-    doc.rect(0, 0, 210, 34, 'F')
+    doc.rect(0, 0, 210, 38, 'F')
+    doc.setFillColor(22, 125, 115)
+    doc.rect(0, 38, 210, 3, 'F')
     doc.setTextColor(255, 255, 255)
-    doc.setFontSize(18)
-    doc.text('Home Loan Quotation', 14, 15)
+    doc.setFontSize(20)
+    doc.text('HOME LOAN QUOTATION', 14, 17)
     doc.setFontSize(9)
-    doc.text('Indicative calculation - Bank rates are configurable and subject to verification', 14, 24)
+    doc.text('Live indicative calculation | For discussion purposes only', 14, 27)
+    doc.setTextColor(143, 166, 194)
+    doc.text(new Date().toLocaleDateString('en-IN'), 196, 27, { align: 'right' })
+
     doc.setTextColor(25, 42, 70)
-    doc.setFontSize(11)
-    doc.text(`Customer: ${customerName || 'Not provided'}`, 14, 44)
-    doc.text(`CIBIL Score: ${cibil || 'Not provided'} | Tenure: ${numericTenure} years`, 14, 51)
-    doc.text(`Loan Amount: ${money(numericLoanAmount)} | Property Value: ${money(numericPropertyValue)}`, 14, 58)
+    doc.setFontSize(12)
+    doc.text('Customer & Property Details', 14, 52)
+    doc.setDrawColor(225, 232, 240)
+    doc.roundedRect(14, 57, 182, 31, 2, 2)
+    doc.setFontSize(9)
+    doc.text(`Customer Name: ${customerName || 'Not provided'}`, 20, 67)
+    doc.text(`CIBIL Score: ${cibil || 'Not provided'}`, 110, 67)
+    doc.text(`Employment: ${employment || 'Not provided'}`, 20, 76)
+    doc.text(`Loan Tenure: ${numericTenure || 'Not provided'} years`, 110, 76)
+    doc.text(`Loan Amount: ${money(numericLoanAmount)}`, 20, 84)
+    doc.text(`Property Value: ${money(numericPropertyValue)}`, 110, 84)
+
+    doc.setFontSize(12)
+    doc.text('Loan Summary', 14, 101)
     autoTable(doc, {
-      startY: 66,
-      head: [['Metric', 'Amount']],
+      startY: 106,
+      head: [['Loan Metric', 'Calculated Value']],
       body: [
         ['Best Indicative ROI', `${mainRoi.toFixed(2)}%`],
         ['Monthly EMI', money(currentEmi)],
@@ -257,19 +355,41 @@ Best Suitable Bank: ${bestBank?.name || 'N/A'}`
         ['Total Interest', money(totalInterest)],
         ['Total Repayment', money(totalRepayment)],
         ['Processing Fee', money(processingFee)],
+        ['Customer LTV', `${customerLtv.toFixed(1)}%`],
+        ['FOIR', `${foir.toFixed(1)}%`],
+        ['Total Loan Cost', money(totalLoanCost)],
         ['Best Suitable Bank', bestBank?.name || 'N/A'],
       ],
+      margin: { left: 14, right: 14 },
       theme: 'grid',
       headStyles: { fillColor: [11, 31, 58] },
+      alternateRowStyles: { fillColor: [247, 249, 252] },
     })
+
     const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 110
+    doc.setFontSize(12)
+    doc.setTextColor(25, 42, 70)
+    doc.text('Bank-wise Comparison', 14, finalY + 12)
     autoTable(doc, {
-      startY: finalY + 8,
-      head: [['Bank', 'ROI', 'EMI', 'Interest', 'Repayment', 'Fee']],
-      body: bankResults.map((bank) => [bank.name, `${bank.roi.toFixed(2)}%`, money(bank.monthlyEmi), money(bank.totalInterest), money(bank.totalRepayment), money(bank.processingFeeAmount)]),
+      startY: finalY + 16,
+      head: [['Bank', 'ROI', 'EMI', 'Interest', 'Fee', 'LTV', 'FOIR', 'Eligibility']],
+      body: bankResults.map((bank) => [bank.name, `${bank.roi.toFixed(2)}%`, money(bank.monthlyEmi), money(bank.totalInterest), money(bank.processingFeeAmount), `${bank.effectiveLtv}%`, `${bank.effectiveFoir}%`, money(bank.eligible)]),
       styles: { fontSize: 7 },
       headStyles: { fillColor: [22, 125, 115] },
+      alternateRowStyles: { fillColor: [247, 249, 252] },
+      margin: { left: 14, right: 14 },
     })
+
+    const pageCount = doc.getNumberOfPages()
+    for (let page = 1; page <= pageCount; page++) {
+      doc.setPage(page)
+      doc.setFillColor(244, 247, 251)
+      doc.rect(0, 284, 210, 13, 'F')
+      doc.setTextColor(110, 125, 145)
+      doc.setFontSize(7)
+      doc.text('Indicative rates and eligibility are subject to bank policy, credit assessment and document verification.', 14, 291)
+      doc.text(`Page ${page} of ${pageCount}`, 196, 291, { align: 'right' })
+    }
     doc.save(`Home-Loan-Quotation-${customerName || 'Customer'}.pdf`)
   }
 
@@ -323,6 +443,13 @@ Best Suitable Bank: ${bestBank?.name || 'N/A'}`
             <div><span className="eyebrow">Customer Profile</span><h2>Loan Details</h2></div>
             <span className="live-pill"><i /> Live</span>
           </div>
+
+          {validationWarnings.length > 0 && (
+            <div className="validation-panel" role="status" aria-live="polite">
+              <strong>Check these details</strong>
+              <ul>{validationWarnings.slice(0, 4).map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            </div>
+          )}
 
           <div className="form-grid">
             <label className="span-2">Customer Name <span>Optional</span><input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Enter customer name" /></label>
@@ -382,6 +509,7 @@ Best Suitable Bank: ${bestBank?.name || 'N/A'}`
         <button className="primary-button" onClick={downloadPdf}><Download size={17} /> Download PDF Quotation</button>
         <button className="secondary-button" onClick={() => window.print()}><Printer size={17} /> Print Quotation</button>
         <button className="secondary-button" onClick={copySummary}><Copy size={17} /> {copyLabel}</button>
+        <button className="whatsapp-button" onClick={shareOnWhatsApp}><MessageCircle size={17} /> Share on WhatsApp</button>
       </section>
 
       <section className="comparison-section card">
@@ -436,7 +564,7 @@ Best Suitable Bank: ${bestBank?.name || 'N/A'}`
           </div>
           <div className="table-wrap amortization-table">
             {scheduleView === 'monthly' ? (
-              <table><thead><tr><th>Month</th><th>Opening Balance</th><th>EMI</th><th>Principal</th><th>Interest</th><th>Closing Balance</th></tr></thead><tbody>{amortization.slice(0, 60).map((row) => (
+              <table><thead><tr><th>Month</th><th>Opening Balance</th><th>EMI</th><th>Principal</th><th>Interest</th><th>Closing Balance</th></tr></thead><tbody>{amortization.slice(schedulePage * 12, schedulePage * 12 + 12).map((row) => (
                 <tr key={row.month}><td>{row.month}</td><td>{money(row.opening)}</td><td>{money(row.emi)}</td><td>{money(row.principal)}</td><td>{money(row.interest)}</td><td>{money(row.closing)}</td></tr>
               ))}</tbody></table>
             ) : (
@@ -445,6 +573,13 @@ Best Suitable Bank: ${bestBank?.name || 'N/A'}`
               ))}</tbody></table>
             )}
           </div>
+          {scheduleView === 'monthly' && (
+            <div className="schedule-pagination">
+              <button type="button" disabled={schedulePage === 0} onClick={() => setSchedulePage((page) => Math.max(0, page - 1))}>Previous</button>
+              <span>Months {Math.min(schedulePage * 12 + 1, amortization.length)}–{Math.min(schedulePage * 12 + 12, amortization.length)} of {amortization.length}</span>
+              <button type="button" disabled={(schedulePage + 1) * 12 >= amortization.length} onClick={() => setSchedulePage((page) => page + 1)}>Next</button>
+            </div>
+          )}
         </div>
       </section>
     </div>
